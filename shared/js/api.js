@@ -59,7 +59,7 @@ const backendMethods = [
   "registerUser", "loginUser", "processActivityLog", "getTodayShiftStatus", "getAdminDashboardData",
   "submitLeaveRequest", "adminUpdateLeaveStatus", "adminUpdateUser",
   "adminDeleteDailySummary", "adminUpdateDailySummary", "exportTimesheetData",
-  "generateTimesheetsZip"
+  "generateTimesheetsZip", "exportLeaveForm"
 ];
 
 // Dynamically bind ApiClient methods to MockRunner

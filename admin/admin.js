@@ -224,7 +224,7 @@ function switchAdminTab(tabName) {
 }
 
 // ---- Export functions ----
-function requestZipExport() {
+function requestZipExport(format, btn) {
   const email = document.getElementById("exportEmail").value;
   const startDate = document.getElementById("exportStart").value;
   const endDate = document.getElementById("exportEnd").value;
@@ -232,23 +232,26 @@ function requestZipExport() {
   if (!startDate || !endDate) { showExportAlert(alertBox, "Please select both dates.", true); return; }
   if (new Date(startDate) > new Date(endDate)) { showExportAlert(alertBox, "Start cannot be after End.", true); return; }
   alertBox.className = "alert";
-  document.getElementById("btnDownloadZip").style.opacity = "0.6";
-  document.getElementById("spinnerZip").classList.remove("hidden");
-  document.getElementById("textZip").innerText = "Compiling...";
+  const label = format === 'doc' ? 'Word' : 'PDF';
+  btn.style.opacity = "0.6";
+  const spinner = btn.querySelector(".spinner-ring");
+  const text = btn.querySelector("span:last-child");
+  spinner.classList.remove("hidden");
+  text.innerText = "Compiling...";
   google.script.run
-    .withFailureHandler(function (err) { resetZipBtn(); showExportAlert(alertBox, err.message, true); })
+    .withFailureHandler(function (err) { resetZipBtn(btn, label); showExportAlert(alertBox, err.message, true); })
     .withSuccessHandler(function (res) {
-      resetZipBtn();
-      if (res.status === "success") { triggerDownload(res.base64, res.mimeType, res.filename); showExportAlert(alertBox, "ZIP downloaded.", false); }
+      resetZipBtn(btn, label);
+      if (res.status === "success") { triggerDownload(res.base64, res.mimeType, res.filename); showExportAlert(alertBox, `${label} ZIP downloaded.`, false); }
       else { showExportAlert(alertBox, res.message, true); }
     })
-    .generateTimesheetsZip(email, startDate, endDate);
+    .generateTimesheetsZip(email, startDate, endDate, format);
 }
 
-function resetZipBtn() {
-  document.getElementById("btnDownloadZip").style.opacity = "1";
-  document.getElementById("spinnerZip").classList.add("hidden");
-  document.getElementById("textZip").innerText = "📦 Export ZIP";
+function resetZipBtn(btn, label) {
+  btn.style.opacity = "1";
+  btn.querySelector(".spinner-ring").classList.add("hidden");
+  btn.querySelector("span:last-child").innerText = `📦 ${label} ZIP`;
 }
 
 function handleExport(format) {
@@ -256,16 +259,17 @@ function handleExport(format) {
   const startDate = document.getElementById("exportStart").value;
   const endDate = document.getElementById("exportEnd").value;
   const alertBox = document.getElementById("exportAlert");
-  if (email === "ALL") { showExportAlert(alertBox, "Select a specific employee for PDF/CSV.", true); return; }
+  if (email === "ALL") { showExportAlert(alertBox, "Select a specific employee for PDF/Word/CSV.", true); return; }
   if (!startDate || !endDate) { showExportAlert(alertBox, "Please select both dates.", true); return; }
   if (new Date(startDate) > new Date(endDate)) { showExportAlert(alertBox, "Start cannot be after End.", true); return; }
   alertBox.className = "alert";
-  showLoader(true, `Generating ${format.toUpperCase()}...`);
+  const formatLabel = format === 'doc' ? 'Word' : format.toUpperCase();
+  showLoader(true, `Generating ${formatLabel}...`);
   google.script.run
     .withFailureHandler(function (err) { showLoader(false); showExportAlert(alertBox, err.message, true); })
     .withSuccessHandler(function (res) {
       showLoader(false);
-      if (res.status === "success") { triggerDownload(res.base64, res.mimeType, res.filename); showExportAlert(alertBox, `${format.toUpperCase()} exported!`, false); }
+      if (res.status === "success") { triggerDownload(res.base64, res.mimeType, res.filename); showExportAlert(alertBox, `${formatLabel} exported!`, false); }
       else { showExportAlert(alertBox, res.message, true); }
     })
     .exportTimesheetData(email, startDate, endDate, format);
@@ -540,17 +544,26 @@ function renderLeaveRequestsTable(requests) {
 
   const body = document.getElementById("leaveTableBody");
   body.innerHTML = requests.length === 0 ? '<tr><td colspan="5" style="padding:1rem;text-align:center;color:var(--slate-500);">No leave applications on record.</td></tr>' : "";
-  requests.forEach(req => {
+  window._leaveReqCache = requests;
+  requests.forEach((req, reqIdx) => {
     const row = document.createElement("tr");
     let statusClass = "badge-warning";
     if (req.status === "Approved") statusClass = "badge-success";
     if (req.status === "Rejected") statusClass = "badge-danger";
-    const actions = req.status === "Pending" ? `
-      <div style="display:flex;justify-content:flex-end;gap:0.5rem;">
-        <button onclick="handleLeaveAction('${req.reqId}','Approved')" class="btn btn-success btn-sm">Approve</button>
-        <button onclick="handleLeaveAction('${req.reqId}','Rejected')" class="btn btn-danger btn-sm">Reject</button>
-      </div>
-    ` : `<span style="font-size:0.75rem;color:var(--slate-500);font-style:italic;display:block;text-align:right;">Resolved</span>`;
+    const formButtons = `
+      <div style="display:flex;justify-content:flex-end;gap:0.25rem;margin-top:0.25rem;">
+        <button onclick="downloadLeaveFormForRequestIdx(${reqIdx},'pdf')" class="btn btn-ghost btn-sm" title="Download prefilled PDF leave form">PDF</button>
+        <button onclick="downloadLeaveFormForRequestIdx(${reqIdx},'doc')" class="btn btn-ghost btn-sm" title="Download prefilled Word leave form">Word</button>
+      </div>`;
+    const actions = `
+      <div style="display:flex;flex-direction:column;align-items:flex-end;gap:0.25rem;">
+        ${req.status === "Pending" ? `
+          <div style="display:flex;justify-content:flex-end;gap:0.5rem;">
+            <button onclick="handleLeaveAction('${req.reqId}','Approved')" class="btn btn-success btn-sm">Approve</button>
+            <button onclick="handleLeaveAction('${req.reqId}','Rejected')" class="btn btn-danger btn-sm">Reject</button>
+          </div>` : `<span style="font-size:0.75rem;color:var(--slate-500);font-style:italic;">Resolved</span>`}
+        ${formButtons}
+      </div>`;
     row.innerHTML = `
       <td><span style="font-weight:700;color:var(--slate-900);display:block;">${req.firstName} ${req.lastName}</span><span style="font-size:0.625rem;color:var(--slate-500);display:block;">${req.email}</span></td>
       <td style="font-weight:600;color:var(--slate-800);">${req.type} Leave</td>
@@ -558,6 +571,42 @@ function renderLeaveRequestsTable(requests) {
       <td><span class="badge ${statusClass}">${req.status}</span></td>
       <td class="text-right">${actions}</td>`;
     body.appendChild(row);
+  });
+}
+
+function downloadLeaveForm(format, details) {
+  const label = format === 'doc' ? 'Word' : 'PDF';
+  showLoader(true, `Generating ${label} leave form...`);
+  google.script.run
+    .withFailureHandler(function (err) { showLoader(false); alert("Error: " + (err.message || err)); })
+    .withSuccessHandler(function (res) {
+      showLoader(false);
+      if (res.status === "success") { triggerDownload(res.base64, res.mimeType, res.filename); }
+      else { alert("Error: " + res.message); }
+    })
+    .exportLeaveForm(format, details || {});
+}
+
+function downloadLeaveFormForRequestIdx(idx, format) {
+  const req = (window._leaveReqCache || [])[idx];
+  if (!req) return;
+  downloadLeaveFormForRequest(req, format);
+}
+
+function downloadLeaveFormForRequest(req, format) {
+  const typeMap = {
+    "Sick": "Sick Leave",
+    "Annual": "Annual Leave",
+    "Family Responsibility": "Family Responsibility Leave",
+    "Unpaid": "Unpaid Leave/Maternity Leave"
+  };
+  downloadLeaveForm(format, {
+    employeeName: `${req.firstName} ${req.lastName}`.trim(),
+    department: "",
+    leaveType: typeMap[req.type] || "",
+    startDate: req.startDate,
+    endDate: req.endDate,
+    applicationDate: req.submittedDate || ""
   });
 }
 

@@ -217,9 +217,13 @@
 
       <!-- TAB 5: LEAVE REQUESTS -->
       <div id="content-leaveTab" class="card hidden">
-        <div style="padding: 1rem 1.25rem; border-bottom: 1px solid var(--slate-200); background: var(--slate-50); display: flex; justify-content: space-between; align-items: center;">
+        <div style="padding: 1rem 1.25rem; border-bottom: 1px solid var(--slate-200); background: var(--slate-50); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
           <h3 style="font-weight: 800; color: var(--slate-900); font-size: 0.875rem;">Employee Leave Applications</h3>
-          <span id="leavePendingHeaderBadge" class="badge badge-warning hidden">0 Pending</span>
+          <div class="flex items-center gap-2" style="flex-wrap: wrap;">
+            <span id="leavePendingHeaderBadge" class="badge badge-warning hidden">0 Pending</span>
+            <button type="button" onclick="downloadLeaveForm('pdf')" class="btn btn-secondary btn-sm" title="Download blank PDF leave form">📄 Leave Form PDF</button>
+            <button type="button" onclick="downloadLeaveForm('doc')" class="btn btn-secondary btn-sm" title="Download blank Word leave form">📘 Leave Form Word</button>
+          </div>
         </div>
         <div class="overflow-x-auto">
           <table class="data-table">
@@ -283,13 +287,20 @@
             <div id="exportAlert" class="alert"></div>
             <div class="flex flex-col sm-flex-row gap-3 mt-3">
               <button type="button" onclick="handleExport('pdf')" class="btn btn-primary btn-md">📄 Export PDF</button>
+              <button type="button" onclick="handleExport('doc')" class="btn btn-secondary btn-md">📘 Export Word</button>
               <button type="button" onclick="handleExport('csv')" class="btn btn-secondary btn-md">📊 Export
                 CSV</button>
-              <button type="button" id="btnDownloadZip" onclick="requestZipExport()" class="btn btn-md"
+              <button type="button" onclick="requestZipExport('pdf', this)" class="btn btn-md"
                 style="background: var(--vuma-purple-accent); color: white; box-shadow: 0 4px 14px rgba(124,58,237,0.25);">
-                <span id="spinnerZip" class="spinner-ring hidden"
+                <span class="spinner-ring hidden"
                   style="width: 16px; height: 16px; border-width: 2px; margin: 0;"></span>
-                <span id="textZip">📦 Export ZIP</span>
+                <span>📦 PDF ZIP</span>
+              </button>
+              <button type="button" onclick="requestZipExport('doc', this)" class="btn btn-md"
+                style="background: var(--vuma-purple-accent); color: white; box-shadow: 0 4px 14px rgba(124,58,237,0.25);">
+                <span class="spinner-ring hidden"
+                  style="width: 16px; height: 16px; border-width: 2px; margin: 0;"></span>
+                <span>📝 Word ZIP</span>
               </button>
             </div>
           </form>
