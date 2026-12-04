@@ -265,43 +265,109 @@
       <div id="content-exportTab" class="card hidden">
         <div style="padding: 1rem 1.25rem; border-bottom: 1px solid var(--slate-200); background: var(--slate-50);">
           <h3 style="font-weight: 800; color: var(--slate-900); font-size: 0.875rem;">Timesheet Export Engine</h3>
-          <p style="font-size: 0.75rem; color: var(--slate-500);">Generate and download standardized timesheet reports.
+          <p style="font-size: 0.75rem; color: var(--slate-500);">Generate and download standardized timesheets and employee clock-in reports.
           </p>
         </div>
         <div style="padding: 1.5rem;">
-          <form onsubmit="return false;" class="space-y" style="max-width: 48rem;">
-            <div class="grid-2 sm-grid-3" style="gap: 1rem;">
+          <form onsubmit="return false;" class="space-y">
+            <div class="grid-2 sm-grid-3" style="gap: 1rem; max-width: 56rem;">
               <div>
                 <label class="input-label">Select Employee</label>
-                <select id="exportEmail" class="input-field" style="font-size: 0.8125rem;"></select>
+                <select id="exportEmail" onchange="renderClockInExportPreview()" class="input-field" style="font-size: 0.8125rem;"></select>
               </div>
               <div>
                 <label class="input-label">Start Date</label>
-                <input type="date" id="exportStart" required class="input-field" style="font-size: 0.8125rem;">
+                <input type="date" id="exportStart" onchange="renderClockInExportPreview()" required class="input-field" style="font-size: 0.8125rem;">
               </div>
               <div>
                 <label class="input-label">End Date</label>
-                <input type="date" id="exportEnd" required class="input-field" style="font-size: 0.8125rem;">
+                <input type="date" id="exportEnd" onchange="renderClockInExportPreview()" required class="input-field" style="font-size: 0.8125rem;">
               </div>
             </div>
             <div id="exportAlert" class="alert"></div>
-            <div class="flex flex-col sm-flex-row gap-3 mt-3">
-              <button type="button" onclick="handleExport('pdf')" class="btn btn-primary btn-md">📄 Export PDF</button>
-              <button type="button" onclick="handleExport('doc')" class="btn btn-secondary btn-md">📘 Export Word</button>
-              <button type="button" onclick="handleExport('csv')" class="btn btn-secondary btn-md">📊 Export
-                CSV</button>
-              <button type="button" onclick="requestZipExport('pdf', this)" class="btn btn-md"
-                style="background: var(--vuma-purple-accent); color: white; box-shadow: 0 4px 14px rgba(124,58,237,0.25);">
-                <span class="spinner-ring hidden"
-                  style="width: 16px; height: 16px; border-width: 2px; margin: 0;"></span>
-                <span>📦 PDF ZIP</span>
-              </button>
-              <button type="button" onclick="requestZipExport('doc', this)" class="btn btn-md"
-                style="background: var(--vuma-purple-accent); color: white; box-shadow: 0 4px 14px rgba(124,58,237,0.25);">
-                <span class="spinner-ring hidden"
-                  style="width: 16px; height: 16px; border-width: 2px; margin: 0;"></span>
-                <span>📝 Word ZIP</span>
-              </button>
+            <div>
+              <div style="font-size: 0.6875rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: var(--slate-500); margin-bottom: 0.5rem;">
+                Full Timesheet Exports
+              </div>
+              <div class="flex flex-col sm-flex-row gap-3" style="flex-wrap: wrap;">
+                <button type="button" onclick="handleExport('pdf')" class="btn btn-primary btn-md">📄 Export PDF</button>
+                <button type="button" onclick="handleExport('doc')" class="btn btn-secondary btn-md">📘 Export Word</button>
+                <button type="button" onclick="handleExport('csv')" class="btn btn-secondary btn-md">📊 Export
+                  CSV</button>
+                <button type="button" onclick="requestZipExport('pdf', this)" class="btn btn-md"
+                  style="background: var(--vuma-purple-accent); color: white; box-shadow: 0 4px 14px rgba(124,58,237,0.25);">
+                  <span class="spinner-ring hidden"
+                    style="width: 16px; height: 16px; border-width: 2px; margin: 0;"></span>
+                  <span>📦 PDF ZIP</span>
+                </button>
+                <button type="button" onclick="requestZipExport('doc', this)" class="btn btn-md"
+                  style="background: var(--vuma-purple-accent); color: white; box-shadow: 0 4px 14px rgba(124,58,237,0.25);">
+                  <span class="spinner-ring hidden"
+                    style="width: 16px; height: 16px; border-width: 2px; margin: 0;"></span>
+                  <span>📝 Word ZIP</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- EMPLOYEE CLOCK-IN TIMES REPORT (CLOCK-IN ONLY) -->
+            <div class="clockin-export-panel">
+              <div class="flex flex-col sm-flex-row justify-between items-start gap-2 mb-3">
+                <div>
+                  <h4 style="font-weight: 800; color: var(--slate-900); font-size: 0.875rem;">⏰ Employee Clock-In Times Report</h4>
+                  <p style="font-size: 0.75rem; color: var(--slate-500); margin-top: 0.125rem;">
+                    Exports a list of employee clock-in times only (excluding clock-out times) for the selected date range and arrangement.
+                  </p>
+                </div>
+                <span id="clockInPreviewCount" class="badge badge-magenta">0 Records</span>
+              </div>
+
+              <div class="flex flex-col sm-flex-row gap-3 items-stretch" style="align-items: flex-end; flex-wrap: wrap;">
+                <div style="flex: 1; min-width: 13rem; max-width: 24rem;">
+                  <label class="input-label" for="exportClockInSort">Arrange / Sort By</label>
+                  <select id="exportClockInSort" onchange="renderClockInExportPreview()" class="input-field" style="font-size: 0.8125rem;">
+                    <option value="name_asc">Employee Name (A → Z)</option>
+                    <option value="name_desc">Employee Name (Z → A)</option>
+                    <option value="time_asc">Clock-In Time (Earliest First)</option>
+                    <option value="time_desc">Clock-In Time (Latest First)</option>
+                    <option value="date_asc">Date Columns (Oldest → Newest)</option>
+                    <option value="date_desc">Date Columns (Newest → Oldest)</option>
+                    <option value="status_late">Late Arrivals First</option>
+                    <option value="status_ontime">On-Time Arrivals First</option>
+                  </select>
+                </div>
+                <div class="flex gap-2" style="flex-wrap: wrap;">
+                  <button type="button" onclick="handleClockInReportExport('pdf')" class="btn btn-primary btn-md">
+                    📄 Clock-In PDF
+                  </button>
+                  <button type="button" onclick="handleClockInReportExport('xlsx')" class="btn btn-excel btn-md">
+                    📗 Clock-In Excel
+                  </button>
+                </div>
+              </div>
+
+              <div id="clockInExportAlert" class="alert" style="margin-top: 0.75rem;"></div>
+
+              <!-- Live Arranged Preview (Dates as Columns) -->
+              <div class="clockin-preview-wrap mt-3">
+                <div class="overflow-x-auto" style="max-height: 320px; overflow-y: auto;">
+                  <table class="data-table clockin-matrix-table">
+                    <thead id="clockInPreviewHead">
+                      <tr>
+                        <th style="width: 3rem;">#</th>
+                        <th class="sortable-th" onclick="toggleClockInSort('name')" title="Click to arrange by Employee Name">Employee ⇅</th>
+                        <th>Dates</th>
+                      </tr>
+                    </thead>
+                    <tbody id="clockInPreviewBody">
+                      <tr>
+                        <td colspan="3" style="padding: 1rem; text-align: center; color: var(--slate-500);">
+                          Select a start and end date to preview employee clock-in times.
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
             </div>
           </form>
         </div>

@@ -228,3 +228,70 @@
     width: auto;
   }
 }
+
+/* --- Clock-In Report Export Panel --- */
+.clockin-export-panel {
+  margin-top: 1.5rem;
+  padding: 1.25rem;
+  background: var(--slate-50);
+  border: 1px solid var(--slate-200);
+  border-radius: 1rem;
+}
+
+.clockin-preview-wrap {
+  background: #ffffff;
+  border: 1px solid var(--slate-200);
+  border-radius: 0.75rem;
+  overflow: hidden;
+}
+
+.btn-excel {
+  background: linear-gradient(135deg, #059669 0%, #047857 100%);
+  color: #ffffff;
+  box-shadow: 0 4px 14px rgba(5, 150, 105, 0.28);
+}
+
+.btn-excel:hover {
+  opacity: 0.92;
+}
+
+.sortable-th {
+  cursor: pointer;
+  user-select: none;
+  transition: color 0.15s ease;
+}
+
+.sortable-th:hover {
+  color: var(--vuma-magenta);
+}
+
+.clockin-matrix-table th,
+.clockin-matrix-table td {
+  white-space: nowrap;
+}
+
+.clockin-cell-ontime {
+  background: var(--success-bg);
+  color: #059669 !important;
+  font-weight: 700;
+  text-align: center;
+}
+
+.clockin-cell-late {
+  background: var(--danger-bg);
+  color: var(--danger) !important;
+  font-weight: 700;
+  text-align: center;
+}
+
+.clockin-cell-empty {
+  color: var(--slate-300) !important;
+  text-align: center;
+}
+
+.clockin-totals-row td {
+  background: var(--vuma-magenta-50);
+  color: var(--vuma-magenta) !important;
+  font-weight: 800;
+  border-top: 2px solid var(--vuma-magenta-200);
+}
