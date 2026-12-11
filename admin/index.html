@@ -313,9 +313,9 @@
             <div class="clockin-export-panel">
               <div class="flex flex-col sm-flex-row justify-between items-start gap-2 mb-3">
                 <div>
-                  <h4 style="font-weight: 800; color: var(--slate-900); font-size: 0.875rem;">⏰ Employee Clock-In Times Report</h4>
+                  <h4 style="font-weight: 800; color: var(--slate-900); font-size: 0.875rem;">⏰ Employee Clock-In Times &amp; Leave Report</h4>
                   <p style="font-size: 0.75rem; color: var(--slate-500); margin-top: 0.125rem;">
-                    Exports a list of employee clock-in times only (excluding clock-out times) for the selected date range and arrangement.
+                    Exports employee clock-in times (excluding clock-out times) along with approved leaves and leave types across separate date columns.
                   </p>
                 </div>
                 <span id="clockInPreviewCount" class="badge badge-magenta">0 Records</span>
@@ -333,6 +333,7 @@
                     <option value="date_desc">Date Columns (Newest → Oldest)</option>
                     <option value="status_late">Late Arrivals First</option>
                     <option value="status_ontime">On-Time Arrivals First</option>
+                    <option value="status_leave">On Leave First</option>
                   </select>
                 </div>
                 <div class="flex gap-2" style="flex-wrap: wrap;">

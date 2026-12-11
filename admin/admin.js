@@ -340,6 +340,42 @@ function buildPreviewDateColumns(startIso, endIso, descending) {
   return cols;
 }
 
+function formatLeaveTypeLabelClient(rawType) {
+  const t = String(rawType || "").trim();
+  if (!t) return "Leave";
+  if (/leave$/i.test(t)) return t;
+  return `${t} Leave`;
+}
+
+function formatCompactLeaveLabelClient(rawType) {
+  const t = String(rawType || "").trim();
+  if (!t) return "Leave";
+  if (/^family\s+responsibility/i.test(t)) return "Family Leave";
+  return formatLeaveTypeLabelClient(t);
+}
+
+function expandIsoDatesClampedClient(startIso, endIso, minIso, maxIso) {
+  const out = [];
+  const sParts = String(startIso || "").trim().split("-");
+  const eParts = String(endIso || "").trim().split("-");
+  if (sParts.length !== 3 || eParts.length !== 3) return out;
+  const curr = new Date(parseInt(sParts[0], 10), parseInt(sParts[1], 10) - 1, parseInt(sParts[2], 10), 12, 0, 0);
+  const endDt = new Date(parseInt(eParts[0], 10), parseInt(eParts[1], 10) - 1, parseInt(eParts[2], 10), 12, 0, 0);
+  if (isNaN(curr.getTime()) || isNaN(endDt.getTime()) || curr > endDt) return out;
+
+  let guard = 0;
+  while (curr <= endDt && guard < 366) {
+    const y = curr.getFullYear();
+    const m = String(curr.getMonth() + 1).padStart(2, "0");
+    const d = String(curr.getDate()).padStart(2, "0");
+    const iso = `${y}-${m}-${d}`;
+    if ((!minIso || iso >= minIso) && (!maxIso || iso <= maxIso)) out.push(iso);
+    curr.setDate(curr.getDate() + 1);
+    guard++;
+  }
+  return out;
+}
+
 function getClockInExportPreviewMatrix() {
   const emailSel = document.getElementById("exportEmail");
   const startEl = document.getElementById("exportStart");
@@ -353,7 +389,7 @@ function getClockInExportPreviewMatrix() {
   const sortMode = sortEl ? sortEl.value : "name_asc";
 
   if (!startDate || !endDate || startDate > endDate) {
-    return { dateColumns: [], employees: [], dateTotals: {}, totalCount: 0 };
+    return { dateColumns: [], employees: [], dateTotals: {}, leaveTotals: {}, totalCount: 0, leaveCount: 0 };
   }
 
   const dateColumns = buildPreviewDateColumns(startDate, endDate, sortMode === "date_desc");
@@ -407,25 +443,46 @@ function getClockInExportPreviewMatrix() {
     }
   });
 
+  // Pull Approved Leaves from CACHED_LEAVE_ARRAY
+  const leaveMap = {};
+  (CACHED_LEAVE_ARRAY || []).forEach(req => {
+    const lEmail = String(req.email || "").trim().toLowerCase();
+    const lStatus = String(req.status || "").trim();
+    if (!lEmail || lStatus.toLowerCase() !== "approved") return;
+    if (targetEmail !== "ALL" && lEmail !== targetEmail) return;
+
+    const covered = expandIsoDatesClampedClient(req.startDate, req.endDate, startDate, endDate);
+    covered.forEach(dIso => {
+      const key = `${lEmail}|${dIso}`;
+      leaveMap[key] = {
+        email: lEmail,
+        firstName: String(req.firstName || "").trim(),
+        lastName: String(req.lastName || "").trim(),
+        date: dIso,
+        leaveType: formatLeaveTypeLabelClient(req.type),
+        compactLeaveType: formatCompactLeaveLabelClient(req.type)
+      };
+    });
+  });
+
   const FLOOR_START_MINS = 480;
   const employeeMap = {};
   const dateTotals = {};
-  dateColumns.forEach(dc => { dateTotals[dc.iso] = 0; });
-  let totalCount = 0;
+  const leaveTotals = {};
+  dateColumns.forEach(dc => {
+    dateTotals[dc.iso] = 0;
+    leaveTotals[dc.iso] = 0;
+  });
 
-  Object.values(recordMap).forEach(rec => {
-    const employeeName = `${rec.firstName} ${rec.lastName}`.trim() || rec.email;
-    const mins = parseClockInTimeToMinutes(rec.clockIn);
-    const floored = mins !== null ? Math.floor(mins) : null;
-    const isLate = floored !== null && floored > FLOOR_START_MINS;
-    const lateMins = isLate ? (floored - FLOOR_START_MINS) : 0;
-
-    if (!employeeMap[rec.email]) {
-      employeeMap[rec.email] = {
-        email: rec.email,
+  const ensureEmployee = (empEmail, fName, lName) => {
+    if (!employeeMap[empEmail]) {
+      const employeeName = `${fName} ${lName}`.trim() || empEmail;
+      employeeMap[empEmail] = {
+        email: empEmail,
         employeeName: employeeName,
         dates: {},
         daysClockedIn: 0,
+        leaveDays: 0,
         onTimeDays: 0,
         lateDays: 0,
         totalMinsSum: 0,
@@ -434,13 +491,27 @@ function getClockInExportPreviewMatrix() {
         latestMins: -1
       };
     }
+    return employeeMap[empEmail];
+  };
 
-    const emp = employeeMap[rec.email];
+  let totalCount = 0;
+  let leaveCount = 0;
+
+  Object.values(recordMap).forEach(rec => {
+    const mins = parseClockInTimeToMinutes(rec.clockIn);
+    const floored = mins !== null ? Math.floor(mins) : null;
+    const isLate = floored !== null && floored > FLOOR_START_MINS;
+    const lateMins = isLate ? (floored - FLOOR_START_MINS) : 0;
+
+    const emp = ensureEmployee(rec.email, rec.firstName, rec.lastName);
     emp.dates[rec.date] = {
       clockIn: rec.clockIn,
       floorIn: rec.floorIn,
       isLate: isLate,
-      lateMins: lateMins
+      lateMins: lateMins,
+      isLeave: false,
+      leaveType: "",
+      compactLeaveType: ""
     };
     emp.daysClockedIn++;
     totalCount++;
@@ -456,6 +527,28 @@ function getClockInExportPreviewMatrix() {
     }
   });
 
+  Object.values(leaveMap).forEach(lv => {
+    const emp = ensureEmployee(lv.email, lv.firstName, lv.lastName);
+    if (emp.dates[lv.date]) {
+      emp.dates[lv.date].isLeave = true;
+      emp.dates[lv.date].leaveType = lv.leaveType;
+      emp.dates[lv.date].compactLeaveType = lv.compactLeaveType;
+    } else {
+      emp.dates[lv.date] = {
+        clockIn: "",
+        floorIn: "",
+        isLate: false,
+        lateMins: 0,
+        isLeave: true,
+        leaveType: lv.leaveType,
+        compactLeaveType: lv.compactLeaveType
+      };
+    }
+    emp.leaveDays++;
+    leaveCount++;
+    if (leaveTotals[lv.date] !== undefined) leaveTotals[lv.date]++;
+  });
+
   const employees = Object.values(employeeMap).map(emp => {
     emp.avgMins = emp.minsCount > 0 ? (emp.totalMinsSum / emp.minsCount) : 99999;
     return emp;
@@ -469,6 +562,7 @@ function getClockInExportPreviewMatrix() {
       case "time_desc": return (b.latestMins - a.latestMins) || (b.avgMins - a.avgMins) || cmpName;
       case "status_late": return (b.lateDays - a.lateDays) || (b.latestMins - a.latestMins) || cmpName;
       case "status_ontime": return (a.lateDays - b.lateDays) || (b.onTimeDays - a.onTimeDays) || (a.earliestMins - b.earliestMins) || cmpName;
+      case "status_leave": return (b.leaveDays - a.leaveDays) || cmpName;
       case "date_asc":
       case "date_desc":
       case "name_asc":
@@ -477,7 +571,14 @@ function getClockInExportPreviewMatrix() {
     }
   });
 
-  return { dateColumns: dateColumns, employees: employees, dateTotals: dateTotals, totalCount: totalCount };
+  return {
+    dateColumns: dateColumns,
+    employees: employees,
+    dateTotals: dateTotals,
+    leaveTotals: leaveTotals,
+    totalCount: totalCount,
+    leaveCount: leaveCount
+  };
 }
 
 function toggleClockInSort(column) {
@@ -518,10 +619,11 @@ function renderClockInExportPreview() {
 
   const matrix = getClockInExportPreviewMatrix();
   const numDates = matrix.dateColumns.length;
-  const totalCols = 3 + numDates;
+  const totalCols = 4 + numDates;
 
   if (countBadge) {
-    countBadge.innerText = `${matrix.employees.length} Employee${matrix.employees.length === 1 ? '' : 's'} · ${matrix.totalCount} Clock-In${matrix.totalCount === 1 ? '' : 's'}`;
+    const leavePart = matrix.leaveCount > 0 ? ` · ${matrix.leaveCount} Leave${matrix.leaveCount === 1 ? '' : 's'}` : "";
+    countBadge.innerText = `${matrix.employees.length} Employee${matrix.employees.length === 1 ? '' : 's'} · ${matrix.totalCount} Clock-In${matrix.totalCount === 1 ? '' : 's'}${leavePart}`;
   }
 
   const dateHeadersHtml = matrix.dateColumns.map(dc =>
@@ -534,10 +636,11 @@ function renderClockInExportPreview() {
       <th class="sortable-th" onclick="toggleClockInSort('name')" title="Click to arrange by Employee Name">Employee ⇅</th>
       ${dateHeadersHtml}
       <th style="text-align:center;">Days</th>
+      <th style="text-align:center;">Leave</th>
     </tr>`;
 
   if (matrix.employees.length === 0) {
-    body.innerHTML = `<tr><td colspan="${totalCols}" style="padding:1rem;text-align:center;color:var(--slate-500);">No employee clock-in records found between ${startDate} and ${endDate}.</td></tr>`;
+    body.innerHTML = `<tr><td colspan="${totalCols}" style="padding:1rem;text-align:center;color:var(--slate-500);">No employee clock-in or leave records found between ${startDate} and ${endDate}.</td></tr>`;
     return;
   }
 
@@ -549,6 +652,12 @@ function renderClockInExportPreview() {
       if (!entry) {
         return `<td class="font-mono clockin-cell-empty">--</td>`;
       }
+      if (entry.isLeave && !entry.clockIn) {
+        return `<td class="clockin-cell-leave" title="${dc.iso}: Approved ${entry.leaveType}">${entry.compactLeaveType}</td>`;
+      }
+      if (entry.isLeave && entry.clockIn) {
+        return `<td class="clockin-cell-leave" title="${dc.iso}: Clocked in at ${entry.clockIn} + Approved ${entry.leaveType}"><span class="font-mono">${entry.clockIn}</span><div style="font-size:0.625rem;font-weight:700;">${entry.compactLeaveType}</div></td>`;
+      }
       const cls = entry.isLate ? "clockin-cell-late" : "clockin-cell-ontime";
       const tip = entry.isLate
         ? `${dc.iso}: Clocked in at ${entry.clockIn} (Late by ${formatLateDuration(entry.lateMins)}, Floor In: ${entry.floorIn})`
@@ -556,15 +665,20 @@ function renderClockInExportPreview() {
       return `<td class="font-mono ${cls}" title="${tip}">${entry.clockIn}</td>`;
     }).join("");
 
+    const leaveColHtml = emp.leaveDays > 0
+      ? `<td class="clockin-cell-leave">${emp.leaveDays}</td>`
+      : `<td style="text-align:center;color:var(--slate-400);">0</td>`;
+
     tr.innerHTML = `
       <td style="text-align:center;color:var(--slate-400);font-weight:600;">${idx + 1}</td>
       <td><span style="font-weight:700;color:var(--slate-900);display:block;">${emp.employeeName}</span><span style="font-size:0.625rem;color:var(--slate-500);display:block;">${emp.email}</span></td>
       ${dateCellsHtml}
-      <td style="text-align:center;font-weight:700;color:var(--slate-800);">${emp.daysClockedIn} / ${numDates}</td>`;
+      <td style="text-align:center;font-weight:700;color:var(--slate-800);">${emp.daysClockedIn} / ${numDates}</td>
+      ${leaveColHtml}`;
     body.appendChild(tr);
   });
 
-  // Daily Totals footer row
+  // Daily Clock-In Totals footer row
   const totalsTr = document.createElement("tr");
   totalsTr.className = "clockin-totals-row";
   const totalsCellsHtml = matrix.dateColumns.map(dc =>
@@ -573,8 +687,22 @@ function renderClockInExportPreview() {
   totalsTr.innerHTML = `
     <td colspan="2">Daily Clock-In Totals</td>
     ${totalsCellsHtml}
-    <td style="text-align:center;">${matrix.totalCount}</td>`;
+    <td style="text-align:center;">${matrix.totalCount}</td>
+    <td style="text-align:center;">--</td>`;
   body.appendChild(totalsTr);
+
+  // Daily On-Leave Totals footer row
+  const leaveTotalsTr = document.createElement("tr");
+  leaveTotalsTr.className = "clockin-leave-totals-row";
+  const leaveTotalsCellsHtml = matrix.dateColumns.map(dc =>
+    `<td style="text-align:center;">${matrix.leaveTotals[dc.iso] || 0}</td>`
+  ).join("");
+  leaveTotalsTr.innerHTML = `
+    <td colspan="2">Daily On-Leave Totals</td>
+    ${leaveTotalsCellsHtml}
+    <td style="text-align:center;">--</td>
+    <td style="text-align:center;">${matrix.leaveCount}</td>`;
+  body.appendChild(leaveTotalsTr);
 }
 
 function handleClockInReportExport(format) {
@@ -605,7 +733,10 @@ function handleClockInReportExport(format) {
       showLoader(false);
       if (res && res.status === "success") {
         triggerDownload(res.base64, res.mimeType, res.filename);
-        const countNote = typeof res.count === "number" ? ` (${res.count} clock-in record${res.count === 1 ? '' : 's'})` : "";
+        const parts = [];
+        if (typeof res.count === "number") parts.push(`${res.count} clock-in${res.count === 1 ? '' : 's'}`);
+        if (typeof res.leaveCount === "number" && res.leaveCount > 0) parts.push(`${res.leaveCount} leave day${res.leaveCount === 1 ? '' : 's'}`);
+        const countNote = parts.length ? ` (${parts.join(", ")})` : "";
         showExportAlert(alertBox, `Clock-In ${label} downloaded${countNote}!`, false);
       } else {
         showExportAlert(alertBox, (res && res.message) ? res.message : "Failed to generate clock-in report.", true);

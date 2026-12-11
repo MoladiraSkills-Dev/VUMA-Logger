@@ -284,6 +284,13 @@
   text-align: center;
 }
 
+.clockin-cell-leave {
+  background: var(--warning-bg);
+  color: #B45309 !important;
+  font-weight: 700;
+  text-align: center;
+}
+
 .clockin-cell-empty {
   color: var(--slate-300) !important;
   text-align: center;
@@ -294,4 +301,11 @@
   color: var(--vuma-magenta) !important;
   font-weight: 800;
   border-top: 2px solid var(--vuma-magenta-200);
+}
+
+.clockin-leave-totals-row td {
+  background: var(--warning-bg);
+  color: #B45309 !important;
+  font-weight: 800;
+  border-top: 1px solid var(--warning-border);
 }
